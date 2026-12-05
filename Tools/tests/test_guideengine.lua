@@ -284,6 +284,38 @@ do
 	AegisPathfinder.manualemptynotice = nil
 end
 
+-- Pointing the arrow at a step without changing progress ---------------------------
+
+--[[ Row clicks jump the guide (GoToObjective) and tick every earlier step.
+	The row's pin button only maps the chosen step: current and the ticks stay
+	as they were, and a step with no location says so. ]]
+do
+	local A = AegisPathfinder
+	local mapped, said = {}, {}
+	local keep = { A.ParseAndMapCoords, A.GetWaypointProvider, A.Print, A.UpdateNavCallout, A.UpdateOHPanel }
+	A.GetWaypointProvider = function() return {} end
+	A.Print = function(_, m) table.insert(said, m) end
+	A.UpdateNavCallout, A.UpdateOHPanel = function() end, function() end
+	A.ParseAndMapCoords = function(self, qid, action, note, quest, zone, npcs)
+		table.insert(mapped, { qid = qid, action = action, note = note, quest = quest })
+		self.waypointtarget = note and string.find(note, "%d") and { x = 1 } or nil
+		self.lastwaypoint = self.waypointtarget and true or nil
+	end
+	A.actions = { "ACCEPT", "RUN", "TURNIN" }
+	A.quests = { "Cave Mushrooms@1@", "Auberdine@2@", "Cave Mushrooms@3@" }
+	A.tags = { "|QID|947| |N|Barithras (37.4, 40.1)|", "|N|Run to the dock|", "|QID|947| |N|Barithras (37.4, 40.1)|" }
+	A.current = 1
+	A.turnedin = {}
+	check(A:PointAtStep(3), "a step with coordinates is pointed at")
+	check(A.current == 1 and next(A.turnedin) == nil, "without moving the guide or ticking anything")
+	check(mapped[1] and mapped[1].qid == "947" and mapped[1].action == "TURNIN", "the chosen step's data is mapped")
+	check(A.pointedstep == 3, "and remembered for the row's highlight")
+	check(not A:PointAtStep(2) and string.find(said[table.getn(said)], "no location", 1, true), "a step with no location says so")
+	check(A.pointedstep == nil, "and holds no pick")
+	A.ParseAndMapCoords, A.GetWaypointProvider, A.Print, A.UpdateNavCallout, A.UpdateOHPanel = unpack(keep)
+	A.waypointtarget, A.lastwaypoint, A.pointedstep = nil, nil, nil
+end
+
 -- Sharing holds a finished step for the party (PartySync.lua) --------------------------
 
 do

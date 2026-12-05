@@ -214,6 +214,31 @@ end
 	When one of the guide's quests is on your quest list but out of sight, the
 	headers are opened, as RestedXP does: at most every ten seconds, in case
 	something closes them again. ]]
+--- Point the arrow (and map pins) at step i without changing progress: no
+--- step is ticked, unticked or made current. Clicking a row jumps the guide
+--- there (GoToObjective), which ticks every earlier step; this does not. The
+--- pick holds until the guide moves to another step, which maps that one.
+function AegisPathfinder:PointAtStep(i)
+	if not self.actions or not self.actions[i] then return false end
+	if not self:GetWaypointProvider() and not self:IsArrowOn("pathfinder") then
+		self:Print("No waypoint addon or arrow is on (Settings > Navigation).")
+		return false
+	end
+	local action, quest = self:GetObjectiveInfo(i)
+	local note, qid = self:GetObjectiveTag("N", i), self:GetObjectiveTag("QID", i)
+	local zonename = self:GetObjectiveTag("Z", i) or self.zonename
+	self:ParseAndMapCoords(qid, action, note, quest, zonename, self:GetObjectiveTag("NPC", i))
+	if not self.waypointtarget and not self.lastwaypoint then
+		self:Print("This step has no location to point at.")
+		self.pointedstep = nil
+		return false
+	end
+	self.pointedstep = i
+	if self.UpdateNavCallout then self:UpdateNavCallout() end
+	if self.UpdateOHPanel then self:UpdateOHPanel() end
+	return true
+end
+
 local REVEAL_EVERY = 10
 
 --- A step's |QID| quest is on the quest list though its row is out of sight
@@ -522,6 +547,7 @@ function AegisPathfinder:UpdateStatusFrame()
 		lastmappedaction, lastmappedquest = action, fullquest
 		lastmapped = quest
 		self.waypointForced = nil
+		self.pointedstep = nil
 		self:ParseAndMapCoords(qid, action, note, quest, zonename, self:GetObjectiveTag("NPC", nextstep))
 	end
 

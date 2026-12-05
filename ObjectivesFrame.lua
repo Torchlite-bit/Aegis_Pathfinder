@@ -923,10 +923,25 @@ function AegisPathfinder:UpdateObjectivePanel()
 		-- Title over note. In the list both are clipped to one line: the
 		-- concept stacks them, and a fixed row height is what lets a 268-step
 		-- guide scroll. Focus mode gives the title the lines it needs.
+		-- "Point arrow here": moves the arrow to this step without touching
+		-- progress (a row click jumps the guide and ticks earlier steps).
+		-- Above the band so it stays clickable on ACCEPT/TURNIN rows.
+		local point = Theme:GlyphButton(row, "pin", 12, 20)
+		point:SetPoint("TOPRIGHT", row, "TOPRIGHT", -G.ROWPAD + 6, -(G.ROWHEIGHT - 20) / 2)
+		point:SetScript("OnClick", function() AegisPathfinder:PointAtStep(row.i) end)
+		point:SetScript("OnEnter", function()
+			Theme:Tint(this.glyph, this.__hover)
+			Theme:ShowTip(this, "RIGHT", "Point arrow here\nShows this step on the arrow and map without changing your progress.")
+		end)
+		point:SetScript("OnLeave", function()
+			Theme:Tint(this.glyph, row.i == AegisPathfinder.pointedstep and "accent" or this.__idle)
+			HideTooltip()
+		end)
+
 		local text = row:CreateFontString(nil, "OVERLAY")
 		Theme:SetFont(text, "body", 12)
 		text:SetPoint("TOPLEFT", icon, "TOPRIGHT", 9, 1)
-		text:SetPoint("RIGHT", row, "RIGHT", -G.ROWPAD, 0)
+		text:SetPoint("RIGHT", point, "LEFT", -2, 0)
 		text:SetJustifyH("LEFT")
 		text:SetJustifyV("TOP")
 		text:SetHeight(G.TITLE_H)
@@ -962,6 +977,7 @@ function AegisPathfinder:UpdateObjectivePanel()
 		band:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
 		band:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
 		band:Hide()
+		point:SetFrameLevel(band:GetFrameLevel() + 2)
 
 		local bandTag = band:CreateFontString(nil, "OVERLAY")
 		Theme:SetFont(bandTag, "body", 9)
@@ -987,6 +1003,7 @@ function AegisPathfinder:UpdateObjectivePanel()
 		row.detail = detail
 		row.note = note
 		row.check = check
+		row.point = point
 		row.icon = icon
 		row.band = band
 		rows[i] = row
@@ -1534,6 +1551,9 @@ function AegisPathfinder:UpdateOHPanel(value)
 		else
 		row.i = i + offset
 		local idx = i + offset
+		if row.point then
+			Theme:Tint(row.point.glyph, idx == self.pointedstep and "accent" or "textDim")
+		end
 		local action, name = self:GetObjectiveInfo(idx)
 		if not name then row:Hide()
 		else
