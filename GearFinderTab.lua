@@ -672,7 +672,7 @@ function H.NewRight(body)
 	rp.guide.__active = true
 	rp.guide:SetScript("OnClick", function()
 		if not this.guideName then return end
-		AegisPathfinder:OpenGuideTab(this.guideName)
+		AegisPathfinder:OpenGuideTab(this.guideName, true)
 		if AegisPathfinder.objectiveframe then AegisPathfinder.objectiveframe:Show() end
 	end)
 

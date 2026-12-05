@@ -443,19 +443,34 @@ function AegisPathfinder:UpdateStatusFrame()
 		if held then nextstep = held end
 	end
 
+	-- A guide you picked yourself stays put. Opening an out-levelled or
+	-- finished zone often leaves no open step (done quests are ticked,
+	-- turn-ins not in the log are skipped), and the branch/auto-advance
+	-- logic below used to snap straight back to the route. The pick is
+	-- honoured until the guide has had something for you to do; after that
+	-- it finishes like any other guide.
+	local pickedtab = self.GetActiveTab and self:GetActiveTab()
+	if nextstep and pickedtab and pickedtab.manual then pickedtab.manual = nil end
+	local holdpick = not nextstep and pickedtab and pickedtab.manual
+	if holdpick and self.manualemptynotice ~= pickedtab.guide then
+		self.manualemptynotice = pickedtab.guide
+		self:Print("Nothing left to do in " .. tostring(pickedtab.guide)
+			.. " for this character. Pick another guide, or use Return to Main.")
+	end
+
 	-- A guide just finished: offer the custom zones that fit before moving
 	-- on, if there are any (NextGuideFrame.lua). The guide waits for the
 	-- answer.
-	if not nextstep and self.OfferNextGuide and self:OfferNextGuide() then return end
+	if not nextstep and not holdpick and self.OfferNextGuide and self:OfferNextGuide() then return end
 
 	-- Check if we're on a branch and it's complete
-	if not nextstep and self.db.char.isbranching then
+	if not nextstep and not holdpick and self.db.char.isbranching then
 		self:Say("Branch guide complete! Returning to main route.")
 		self:ReturnFromBranch()
 		return
 	end
 
-	if not nextstep and self:LoadNextGuide() then return self:UpdateStatusFrame() end
+	if not nextstep and not holdpick and self:LoadNextGuide() then return self:UpdateStatusFrame() end
 
 	-- Chain resolved (found work, or LoadNextGuide stopped): clear the guard.
 	self.autoadvancecount = nil

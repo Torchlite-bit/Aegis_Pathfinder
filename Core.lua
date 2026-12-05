@@ -1933,7 +1933,10 @@ end
     its tab and its place in it. Past MAX_GUIDE_TABS the bar has nowhere to
     put another, so it says so rather than silently dropping one.
 ]]
-function AegisPathfinder:OpenGuideTab(guideName)
+--- `manual` marks a guide the player picked (guide list, gear finder, craft
+--- route): UpdateStatusFrame then never auto-returns or auto-advances away
+--- from it while it has nothing open.
+function AegisPathfinder:OpenGuideTab(guideName, manual)
     if not guideName or not self.guides[guideName] then
         self:Print("Invalid guide: " .. tostring(guideName))
         return
@@ -1941,6 +1944,7 @@ function AegisPathfinder:OpenGuideTab(guideName)
 
     local existing = self:FindTab(guideName)
     if existing then
+        if manual then self:EnsureTabs()[existing].manual = true end
         self:SwitchToTab(existing)
         return
     end
@@ -1953,7 +1957,7 @@ function AegisPathfinder:OpenGuideTab(guideName)
     end
 
     self:StashActiveStep()
-    table.insert(tabs, { guide = guideName, step = 1 })
+    table.insert(tabs, { guide = guideName, step = 1, manual = manual and true or nil })
     self.db.char.activetab = table.getn(tabs)
     self:SyncBranchState()
 

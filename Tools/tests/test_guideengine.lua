@@ -245,6 +245,45 @@ do
 	AegisPathfinder.OfferNextGuide = nil
 end
 
+-- A guide you picked stays open when it has nothing left --------------------------
+
+--[[ Picking an out-levelled or finished zone from the guide list leaves no
+	open step, and the engine used to return from the branch (or auto-advance
+	the route) at once, so the pick was undone before the player saw it. A
+	picked tab now stays until it has had work; then it finishes as before. ]]
+do
+	local moved, returned, said = 0, 0, {}
+	function AegisPathfinder:LoadNextGuide() moved = moved + 1; return false end
+	function AegisPathfinder:ReturnFromBranch() returned = returned + 1 end
+	local oldPrint = AegisPathfinder.Print
+	function AegisPathfinder:Print(msg) table.insert(said, msg) end
+	local tab = { guide = "Elwynn Forest (1-10)", step = 1, manual = true }
+	local oldGetActiveTab = AegisPathfinder.GetActiveTab
+	function AegisPathfinder:GetActiveTab() return tab, 2 end
+
+	AegisPathfinder.db.char.isbranching = true
+	AegisPathfinder:UpdateStatusFrame()
+	check(returned == 0, "a picked guide with nothing open is not closed (returned %d)", returned)
+	check(table.getn(said) == 1 and string.find(said[1], "Nothing left to do in Elwynn Forest", 1, true) ~= nil,
+		"the player is told why the guide shows nothing")
+	AegisPathfinder:UpdateStatusFrame()
+	check(table.getn(said) == 1, "the notice is not repeated on every refresh")
+
+	AegisPathfinder.db.char.isbranching = nil
+	AegisPathfinder:UpdateStatusFrame()
+	check(moved == 0, "a picked guide in the main tab does not auto-advance (moved %d)", moved)
+
+	tab.manual = nil
+	AegisPathfinder.db.char.isbranching = true
+	AegisPathfinder:UpdateStatusFrame()
+	check(returned == 1, "once the pick is spent, a finished branch returns as before")
+
+	AegisPathfinder.Print = oldPrint
+	AegisPathfinder.GetActiveTab = oldGetActiveTab
+	AegisPathfinder.db.char.isbranching = nil
+	AegisPathfinder.manualemptynotice = nil
+end
+
 -- Sharing holds a finished step for the party (PartySync.lua) --------------------------
 
 do
