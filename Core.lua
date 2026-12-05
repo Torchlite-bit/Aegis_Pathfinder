@@ -115,6 +115,7 @@ local defaults = {
     questicons = true,        -- mark quest NPCs and mobs on mouseover/target
     showmacros = true,        -- the Macros window, and the AegisTarget/AegisItem macros
     skipfollowups = true,
+    revealcollapsed = true,   -- open collapsed quest-log zones over guide quests (GuideEngine.lua)
     autoquest = true,
     -- The Automation page (QuestTracker.lua, Automation.lua)
     allquests = false,            -- accept and turn in every quest, not only the guide's

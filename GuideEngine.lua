@@ -201,7 +201,8 @@ function AegisPathfinder:PassedTravel(i)
 	if self.turnedin[self.quests[j]] then return true end
 	if TRAVEL[after] then return self:ArrivedAt(j) or self:PassedTravel(j) end
 	local turnedin, logi, complete = self:GetObjectiveStatus(j)
-	return (turnedin or (after == "ACCEPT" and logi) or (after == "COMPLETE" and complete)) and true or false
+	local onlist = logi or (after == "ACCEPT" and self:IsOnQuestHidden(j))
+	return (turnedin or (after == "ACCEPT" and onlist) or (after == "COMPLETE" and complete)) and true or false
 end
 
 --[[ Quests under a collapsed header are missing from the quest log as far as
@@ -214,6 +215,14 @@ end
 	headers are opened, as RestedXP does: at most every ten seconds, in case
 	something closes them again. ]]
 local REVEAL_EVERY = 10
+
+--- A step's |QID| quest is on the quest list though its row is out of sight
+--- (under a collapsed zone): C_QuestLog.IsOnQuest sees it, the rows don't.
+function AegisPathfinder:IsOnQuestHidden(i)
+	if not (C_QuestLog and C_QuestLog.IsOnQuest) then return false end
+	local qid = tonumber((self:GetObjectiveTag("QID", i)))
+	return qid and C_QuestLog.IsOnQuest(qid) and true or false
+end
 local guideQids, guideQidsFor
 function AegisPathfinder:RevealGuideQuests()
 	if not (GetNumQuestLogEntries and ExpandQuestHeader and C_QuestLog and C_QuestLog.IsOnQuest
@@ -241,6 +250,17 @@ function AegisPathfinder:RevealGuideQuests()
 	for qid in pairs(guideQids) do
 		if not seen[qid] and C_QuestLog.IsOnQuest(qid) then
 			self.revealedat = GetTime()
+			-- Opening every zone fights a player who keeps zones collapsed on
+			-- purpose (they reopened as fast as they were closed). With the
+			-- option off the zones are left alone: accepts and turn-ins still
+			-- see the quest through C_QuestLog.IsOnQuest.
+			if self.db.char.revealcollapsed == false then
+				if not self.revealoffsaid then
+					self.revealoffsaid = true
+					self:Say("A guide quest is under a collapsed quest-log zone: open that zone to follow its objectives.")
+				end
+				return
+			end
 			ExpandQuestHeader(0)
 			if not self.revealsaid then
 				self.revealsaid = true
@@ -394,6 +414,7 @@ function AegisPathfinder:UpdateStatusFrame()
 				incomplete = false
 			elseif action == "ACCEPT" then
 				incomplete = (not optional or hasuseitem or haslootitem or prereqturnedin) and not logi
+					and not self:IsOnQuestHidden(i)
 			elseif action == "TURNIN" then
 				incomplete = not optional or logi
 			elseif action == "COMPLETE" then

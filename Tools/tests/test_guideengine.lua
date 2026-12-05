@@ -709,6 +709,24 @@ do
 	check(not AegisPathfinder:RevealGuideQuests() and expanded == 2,
 		"a hidden quest that is not the guide's is left where you put it")
 
+	-- Off: a player who keeps every zone collapsed is not fought. The guide
+	-- says once why it can't follow the objectives, and an accept of a quest
+	-- that is on the list but out of sight still counts as done.
+	AegisPathfinder.tags = { "|QID|64|", "|QID|36|" }
+	AegisPathfinder.db.char.revealcollapsed = false
+	said = {}
+	now = 2000
+	check(not AegisPathfinder:RevealGuideQuests() and expanded == 2, "with the option off, no zone is opened")
+	check(table.getn(said) == 1 and string.find(said[1], "open that zone", 1, true), "the guide says why, once")
+	now = 2020
+	AegisPathfinder:RevealGuideQuests()
+	check(table.getn(said) == 1 and expanded == 2, "still nothing opened, nothing repeated")
+	AegisPathfinder.tags = { "|QID|36|", "|QID|64|" }
+	check(AegisPathfinder:IsOnQuestHidden(1),
+		"a hidden guide quest is seen through C_QuestLog.IsOnQuest")
+	AegisPathfinder.db.char.revealcollapsed = nil
+	AegisPathfinder.revealoffsaid = nil
+
 	GetNumQuestLogEntries, GetQuestLogTitle, C_QuestLog, ExpandQuestHeader, GetTime = nil, nil, nil, nil, nil
 	function AegisPathfinder:Say(msg) self:Print(msg) end
 end
