@@ -58,7 +58,42 @@ local providers = {}
 
 -- Preference order for "auto". TomTom leads because it is the only backend here
 -- that can point at a target outside the zone the player is standing in.
-local providerorder = { "tomtom", "pfquest", "cartographer", "metamapbwp", "metamap" }
+local providerorder = { "octocompass", "tomtom", "pfquest", "cartographer", "metamapbwp", "metamap" }
+
+-- OctoCompass -----------------------------------------------------------------
+
+--[[ OctoCompass (an independent waypoint arrow for 1.12 + ClassicAPI) keeps
+	waypoints per owner: Pathfinder's never touch the player's own /way
+	waypoints, and Clear() removes only Pathfinder's. Its arrow points at the
+	highest-priority waypoint (the player's own first), so it owns the arrow:
+	Pathfinder's callout steps aside while it is the provider (ownsArrow). ]]
+local OCTOCOMPASS_OWNER = "Pathfinder"
+
+providers.octocompass = {
+	label = "OctoCompass",
+	ownsArrow = true,
+
+	IsAvailable = function()
+		return OctoCompass and OctoCompass.AddZoneWaypoint and OctoCompass.RemoveOwner and true or nil
+	end,
+
+	Add = function(wp)
+		-- OctoCompass places points in a zone; a continent-map point is declined.
+		if not wp.zoneindex or wp.zoneindex == 0 then return end
+		local uid = OctoCompass:AddZoneWaypoint(wp.continent, wp.zoneindex, wp.x / 100, wp.y / 100, {
+			title = wp.title,
+			owner = OCTOCOMPASS_OWNER,
+			arrivalDistance = 15,
+			clearOnArrival = false,
+			onArrive = wp.onArrival,
+		})
+		return uid and true or nil
+	end,
+
+	Clear = function()
+		OctoCompass:RemoveOwner(OCTOCOMPASS_OWNER)
+	end,
+}
 
 -- TomTom ----------------------------------------------------------------------
 
@@ -294,6 +329,13 @@ function AegisPathfinder:GetWaypointProvider()
 	for _, name in ipairs(providerorder) do
 		if providers[name].IsAvailable() then return providers[name] end
 	end
+end
+
+--- Whether the active provider draws the guide's arrow itself (OctoCompass),
+--- so Pathfinder's own callout should not show a second one.
+function AegisPathfinder:ProviderOwnsArrow()
+	local provider = self:GetWaypointProvider()
+	return provider and provider.ownsArrow and true or false
 end
 
 -- Ordered { name, label } list of the providers that are usable right now.
