@@ -220,6 +220,14 @@ end
 --- pick holds until the guide moves to another step, which maps that one.
 function AegisPathfinder:PointAtStep(i)
 	if not self.actions or not self.actions[i] then return false end
+	-- Clicking the pinned step's pin again takes the waypoint off.
+	if self.pointedstep == i then
+		self.pointedstep = nil
+		self:ClearWaypoint()
+		if self.UpdateNavCallout then self:UpdateNavCallout() end
+		if self.UpdateOHPanel then self:UpdateOHPanel() end
+		return false
+	end
 	if not self:GetWaypointProvider() and not self:IsArrowOn("pathfinder") then
 		self:Print("No waypoint addon or arrow is on (Settings > Navigation).")
 		return false

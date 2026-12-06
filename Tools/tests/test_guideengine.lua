@@ -310,6 +310,12 @@ do
 	check(A.current == 1 and next(A.turnedin) == nil, "without moving the guide or ticking anything")
 	check(mapped[1] and mapped[1].qid == "947" and mapped[1].action == "TURNIN", "the chosen step's data is mapped")
 	check(A.pointedstep == 3, "and remembered for the row's highlight")
+	local cleared = 0
+	local keepClear = A.ClearWaypoint
+	A.ClearWaypoint = function(self) cleared = cleared + 1; self.waypointtarget, self.lastwaypoint = nil, nil end
+	check(not A:PointAtStep(3) and cleared == 1 and A.pointedstep == nil, "clicking the pinned step again removes the waypoint")
+	check(table.getn(mapped) == 1, "without mapping it again")
+	A.ClearWaypoint = keepClear
 	check(not A:PointAtStep(2) and string.find(said[table.getn(said)], "no location", 1, true), "a step with no location says so")
 	check(A.pointedstep == nil, "and holds no pick")
 	A.ParseAndMapCoords, A.GetWaypointProvider, A.Print, A.UpdateNavCallout, A.UpdateOHPanel = unpack(keep)
