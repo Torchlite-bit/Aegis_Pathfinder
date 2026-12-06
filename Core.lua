@@ -1785,7 +1785,9 @@ function AegisPathfinder:ReturnToPlace(direction)
     self:UpdateOHPanel()
 end
 
-function AegisPathfinder:GoToObjective(stepNum)
+--- keepArrow: jump without moving the arrow (guide row clicks; the row's
+--- pin button is how a step is pointed at).
+function AegisPathfinder:GoToObjective(stepNum, keepArrow)
     stepNum = tonumber(stepNum)
     if not stepNum or stepNum < 1 or stepNum > table.getn(self.actions) then
         self:Print("Invalid step number.")
@@ -1807,7 +1809,11 @@ function AegisPathfinder:GoToObjective(stepNum)
     end
 
     self.current = stepNum
-    self:ForceWaypointUpdate()
+    if keepArrow then
+        self.arrowheld = true
+    else
+        self:ForceWaypointUpdate()
+    end
     self:SetStatusText(self.current)
     self:UpdateOHPanel()
 

@@ -543,6 +543,13 @@ function AegisPathfinder:UpdateStatusFrame()
 
 	-- Mapping / Navigation
 	local shouldUpdateWaypoint = (lastmappedquest ~= fullquest or lastmappedaction ~= action) or self.waypointForced
+	if self.arrowheld then
+		-- A row click jumped here: count this step as mapped so the arrow
+		-- stays where it was; the next step the guide reaches maps as usual.
+		self.arrowheld = nil
+		lastmappedaction, lastmappedquest, lastmapped = action, fullquest, quest
+		shouldUpdateWaypoint = false
+	end
 	if self:GetWaypointProvider() and shouldUpdateWaypoint then
 		lastmappedaction, lastmappedquest = action, fullquest
 		lastmapped = quest

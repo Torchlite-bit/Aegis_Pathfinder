@@ -316,6 +316,30 @@ do
 	A.waypointtarget, A.lastwaypoint, A.pointedstep = nil, nil, nil
 end
 
+-- A row click jumps the guide without moving the arrow ------------------------------
+
+do
+	local A = AegisPathfinder
+	local mapped = 0
+	local keep = { A.ParseAndMapCoords, A.GetWaypointProvider }
+	A.GetWaypointProvider = function() return {} end
+	A.ParseAndMapCoords = function() mapped = mapped + 1 end
+	A.actions = { "NOTE", "NOTE", "NOTE" }
+	A.quests = { "Dock@1@", "Inn@2@", "Tree@3@" }
+	A.tags = { "|N|Dock (1.0, 2.0)|", "|N|Inn (3.0, 4.0)|", "|N|Tree (5.0, 6.0)|" }
+	A.turnedin, A.current = {}, 1
+	A.arrowheld = true
+	local ok, err = pcall(function() A:UpdateStatusFrame() end)
+	check(ok, "the scan runs: %s", tostring(err))
+	check(mapped == 0, "a held arrow is not re-pointed at the step the click jumped to (mapped %d)", mapped)
+	check(A.arrowheld == nil, "and the hold is used up")
+	A.turnedin["Dock@1@"] = true
+	pcall(function() A:UpdateStatusFrame() end)
+	check(mapped == 1, "the next step the guide reaches maps as usual (mapped %d)", mapped)
+	A.ParseAndMapCoords, A.GetWaypointProvider = unpack(keep)
+	A.turnedin = {}
+end
+
 -- Sharing holds a finished step for the party (PartySync.lua) --------------------------
 
 do

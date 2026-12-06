@@ -989,8 +989,8 @@ function AegisPathfinder:UpdateObjectivePanel()
 			self:SetTurnedIn(row.i, this:GetChecked())
 		end)
 
-		row:SetScript("OnClick", function() AegisPathfinder:GoToObjective(row.i) end)
-		band:SetScript("OnClick", function() AegisPathfinder:GoToObjective(row.i) end)
+		row:SetScript("OnClick", function() AegisPathfinder:GoToObjective(row.i, true) end)
+		band:SetScript("OnClick", function() AegisPathfinder:GoToObjective(row.i, true) end)
 
 		row:SetScript("OnEnter", function()
 			if this.__tip then
