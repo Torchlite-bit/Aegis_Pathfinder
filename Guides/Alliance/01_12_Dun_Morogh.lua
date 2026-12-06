@@ -46,7 +46,7 @@ T Coldridge Valley Mail Delivery (Part 2) |QID|234| |N|Grelin Whitebeard in Cold
 A The Troll Cave |QID|182| |N|Grelin Whitebeard in Coldridge Valley (25.10, 75.76)|
 A Scalding Mornbrew Delivery |QID|3364| |N|Nori Pridedrift in Coldridge Valley (25.00, 75.94)|
 T Scalding Mornbrew Delivery |QID|3364| |N|Durnan Furcutter in Coldridge Valley (28.75, 66.36)|
-A Bring Back the Mug |QID|3365| |N|Durnan Furcutter in Coldridge Valley (28.75, 616.36)|
+A Bring Back the Mug |QID|3365| |N|Durnan Furcutter in Coldridge Valley (28.75, 66.36)|
 
 T Bring Back the Mug |QID|3365| |N|Nori Pridedrift in Coldridge Valley (25.00, 75.94)|
 C Felix's Box |QID|3361| |OIDX|1| |N|Collect Felix's Box from the ground at the troll camp (20.9, 76.1)|

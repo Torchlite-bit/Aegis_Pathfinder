@@ -144,6 +144,11 @@ function AegisPathfinder:UpdateNavCallout()
 		frame:Hide()
 		return
 	end
+	-- One arrow: a provider that draws its own (OctoCompass) takes over.
+	if self.ProviderOwnsArrow and self:ProviderOwnsArrow() then
+		frame:Hide()
+		return
+	end
 
 	local action = self:GetObjectiveInfo(self.current)
 	local bearing, yards = self:GetWaypointBearing()

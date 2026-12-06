@@ -201,7 +201,8 @@ function AegisPathfinder:PassedTravel(i)
 	if self.turnedin[self.quests[j]] then return true end
 	if TRAVEL[after] then return self:ArrivedAt(j) or self:PassedTravel(j) end
 	local turnedin, logi, complete = self:GetObjectiveStatus(j)
-	return (turnedin or (after == "ACCEPT" and logi) or (after == "COMPLETE" and complete)) and true or false
+	local onlist = logi or (after == "ACCEPT" and self:IsOnQuestHidden(j))
+	return (turnedin or (after == "ACCEPT" and onlist) or (after == "COMPLETE" and complete)) and true or false
 end
 
 --[[ Quests under a collapsed header are missing from the quest log as far as
@@ -213,7 +214,48 @@ end
 	When one of the guide's quests is on your quest list but out of sight, the
 	headers are opened, as RestedXP does: at most every ten seconds, in case
 	something closes them again. ]]
+--- Point the arrow (and map pins) at step i without changing progress: no
+--- step is ticked, unticked or made current. Clicking a row jumps the guide
+--- there (GoToObjective), which ticks every earlier step; this does not. The
+--- pick holds until the guide moves to another step, which maps that one.
+function AegisPathfinder:PointAtStep(i)
+	if not self.actions or not self.actions[i] then return false end
+	-- Clicking the pinned step's pin again takes the waypoint off.
+	if self.pointedstep == i then
+		self.pointedstep = nil
+		self:ClearWaypoint()
+		if self.UpdateNavCallout then self:UpdateNavCallout() end
+		if self.UpdateOHPanel then self:UpdateOHPanel() end
+		return false
+	end
+	if not self:GetWaypointProvider() and not self:IsArrowOn("pathfinder") then
+		self:Print("No waypoint addon or arrow is on (Settings > Navigation).")
+		return false
+	end
+	local action, quest = self:GetObjectiveInfo(i)
+	local note, qid = self:GetObjectiveTag("N", i), self:GetObjectiveTag("QID", i)
+	local zonename = self:GetObjectiveTag("Z", i) or self.zonename
+	self:ParseAndMapCoords(qid, action, note, quest, zonename, self:GetObjectiveTag("NPC", i))
+	if not self.waypointtarget and not self.lastwaypoint then
+		self:Print("This step has no location to point at.")
+		self.pointedstep = nil
+		return false
+	end
+	self.pointedstep = i
+	if self.UpdateNavCallout then self:UpdateNavCallout() end
+	if self.UpdateOHPanel then self:UpdateOHPanel() end
+	return true
+end
+
 local REVEAL_EVERY = 10
+
+--- A step's |QID| quest is on the quest list though its row is out of sight
+--- (under a collapsed zone): C_QuestLog.IsOnQuest sees it, the rows don't.
+function AegisPathfinder:IsOnQuestHidden(i)
+	if not (C_QuestLog and C_QuestLog.IsOnQuest) then return false end
+	local qid = tonumber((self:GetObjectiveTag("QID", i)))
+	return qid and C_QuestLog.IsOnQuest(qid) and true or false
+end
 local guideQids, guideQidsFor
 function AegisPathfinder:RevealGuideQuests()
 	if not (GetNumQuestLogEntries and ExpandQuestHeader and C_QuestLog and C_QuestLog.IsOnQuest
@@ -241,6 +283,17 @@ function AegisPathfinder:RevealGuideQuests()
 	for qid in pairs(guideQids) do
 		if not seen[qid] and C_QuestLog.IsOnQuest(qid) then
 			self.revealedat = GetTime()
+			-- Opening every zone fights a player who keeps zones collapsed on
+			-- purpose (they reopened as fast as they were closed). With the
+			-- option off the zones are left alone: accepts and turn-ins still
+			-- see the quest through C_QuestLog.IsOnQuest.
+			if self.db.char.revealcollapsed == false then
+				if not self.revealoffsaid then
+					self.revealoffsaid = true
+					self:Say("A guide quest is under a collapsed quest-log zone: open that zone to follow its objectives.")
+				end
+				return
+			end
 			ExpandQuestHeader(0)
 			if not self.revealsaid then
 				self.revealsaid = true
@@ -394,6 +447,7 @@ function AegisPathfinder:UpdateStatusFrame()
 				incomplete = false
 			elseif action == "ACCEPT" then
 				incomplete = (not optional or hasuseitem or haslootitem or prereqturnedin) and not logi
+					and not self:IsOnQuestHidden(i)
 			elseif action == "TURNIN" then
 				incomplete = not optional or logi
 			elseif action == "COMPLETE" then
@@ -443,19 +497,34 @@ function AegisPathfinder:UpdateStatusFrame()
 		if held then nextstep = held end
 	end
 
+	-- A guide you picked yourself stays put. Opening an out-levelled or
+	-- finished zone often leaves no open step (done quests are ticked,
+	-- turn-ins not in the log are skipped), and the branch/auto-advance
+	-- logic below used to snap straight back to the route. The pick is
+	-- honoured until the guide has had something for you to do; after that
+	-- it finishes like any other guide.
+	local pickedtab = self.GetActiveTab and self:GetActiveTab()
+	if nextstep and pickedtab and pickedtab.manual then pickedtab.manual = nil end
+	local holdpick = not nextstep and pickedtab and pickedtab.manual
+	if holdpick and self.manualemptynotice ~= pickedtab.guide then
+		self.manualemptynotice = pickedtab.guide
+		self:Print("Nothing left to do in " .. tostring(pickedtab.guide)
+			.. " for this character. Pick another guide, or use Return to Main.")
+	end
+
 	-- A guide just finished: offer the custom zones that fit before moving
 	-- on, if there are any (NextGuideFrame.lua). The guide waits for the
 	-- answer.
-	if not nextstep and self.OfferNextGuide and self:OfferNextGuide() then return end
+	if not nextstep and not holdpick and self.OfferNextGuide and self:OfferNextGuide() then return end
 
 	-- Check if we're on a branch and it's complete
-	if not nextstep and self.db.char.isbranching then
+	if not nextstep and not holdpick and self.db.char.isbranching then
 		self:Say("Branch guide complete! Returning to main route.")
 		self:ReturnFromBranch()
 		return
 	end
 
-	if not nextstep and self:LoadNextGuide() then return self:UpdateStatusFrame() end
+	if not nextstep and not holdpick and self:LoadNextGuide() then return self:UpdateStatusFrame() end
 
 	-- Chain resolved (found work, or LoadNextGuide stopped): clear the guard.
 	self.autoadvancecount = nil
@@ -482,10 +551,18 @@ function AegisPathfinder:UpdateStatusFrame()
 
 	-- Mapping / Navigation
 	local shouldUpdateWaypoint = (lastmappedquest ~= fullquest or lastmappedaction ~= action) or self.waypointForced
+	if self.arrowheld then
+		-- A row click jumped here: count this step as mapped so the arrow
+		-- stays where it was; the next step the guide reaches maps as usual.
+		self.arrowheld = nil
+		lastmappedaction, lastmappedquest, lastmapped = action, fullquest, quest
+		shouldUpdateWaypoint = false
+	end
 	if self:GetWaypointProvider() and shouldUpdateWaypoint then
 		lastmappedaction, lastmappedquest = action, fullquest
 		lastmapped = quest
 		self.waypointForced = nil
+		self.pointedstep = nil
 		self:ParseAndMapCoords(qid, action, note, quest, zonename, self:GetObjectiveTag("NPC", nextstep))
 	end
 

@@ -8,7 +8,7 @@
 
 ## SavedVariables: AegisPathfinderDB, TurtleGuideDB
 
-## OptionalDeps: TomTom, pfQuest, MetaMap, MetaMapBWP
+## OptionalDeps: OctoCompass, TomTom, pfQuest, MetaMap, MetaMapBWP
 
 # libs Core
 libs\AceLibrary\AceLibrary.lua

@@ -245,6 +245,107 @@ do
 	AegisPathfinder.OfferNextGuide = nil
 end
 
+-- A guide you picked stays open when it has nothing left --------------------------
+
+--[[ Picking an out-levelled or finished zone from the guide list leaves no
+	open step, and the engine used to return from the branch (or auto-advance
+	the route) at once, so the pick was undone before the player saw it. A
+	picked tab now stays until it has had work; then it finishes as before. ]]
+do
+	local moved, returned, said = 0, 0, {}
+	function AegisPathfinder:LoadNextGuide() moved = moved + 1; return false end
+	function AegisPathfinder:ReturnFromBranch() returned = returned + 1 end
+	local oldPrint = AegisPathfinder.Print
+	function AegisPathfinder:Print(msg) table.insert(said, msg) end
+	local tab = { guide = "Elwynn Forest (1-10)", step = 1, manual = true }
+	local oldGetActiveTab = AegisPathfinder.GetActiveTab
+	function AegisPathfinder:GetActiveTab() return tab, 2 end
+
+	AegisPathfinder.db.char.isbranching = true
+	AegisPathfinder:UpdateStatusFrame()
+	check(returned == 0, "a picked guide with nothing open is not closed (returned %d)", returned)
+	check(table.getn(said) == 1 and string.find(said[1], "Nothing left to do in Elwynn Forest", 1, true) ~= nil,
+		"the player is told why the guide shows nothing")
+	AegisPathfinder:UpdateStatusFrame()
+	check(table.getn(said) == 1, "the notice is not repeated on every refresh")
+
+	AegisPathfinder.db.char.isbranching = nil
+	AegisPathfinder:UpdateStatusFrame()
+	check(moved == 0, "a picked guide in the main tab does not auto-advance (moved %d)", moved)
+
+	tab.manual = nil
+	AegisPathfinder.db.char.isbranching = true
+	AegisPathfinder:UpdateStatusFrame()
+	check(returned == 1, "once the pick is spent, a finished branch returns as before")
+
+	AegisPathfinder.Print = oldPrint
+	AegisPathfinder.GetActiveTab = oldGetActiveTab
+	AegisPathfinder.db.char.isbranching = nil
+	AegisPathfinder.manualemptynotice = nil
+end
+
+-- Pointing the arrow at a step without changing progress ---------------------------
+
+--[[ Row clicks jump the guide (GoToObjective) and tick every earlier step.
+	The row's pin button only maps the chosen step: current and the ticks stay
+	as they were, and a step with no location says so. ]]
+do
+	local A = AegisPathfinder
+	local mapped, said = {}, {}
+	local keep = { A.ParseAndMapCoords, A.GetWaypointProvider, A.Print, A.UpdateNavCallout, A.UpdateOHPanel }
+	A.GetWaypointProvider = function() return {} end
+	A.Print = function(_, m) table.insert(said, m) end
+	A.UpdateNavCallout, A.UpdateOHPanel = function() end, function() end
+	A.ParseAndMapCoords = function(self, qid, action, note, quest, zone, npcs)
+		table.insert(mapped, { qid = qid, action = action, note = note, quest = quest })
+		self.waypointtarget = note and string.find(note, "%d") and { x = 1 } or nil
+		self.lastwaypoint = self.waypointtarget and true or nil
+	end
+	A.actions = { "ACCEPT", "RUN", "TURNIN" }
+	A.quests = { "Cave Mushrooms@1@", "Auberdine@2@", "Cave Mushrooms@3@" }
+	A.tags = { "|QID|947| |N|Barithras (37.4, 40.1)|", "|N|Run to the dock|", "|QID|947| |N|Barithras (37.4, 40.1)|" }
+	A.current = 1
+	A.turnedin = {}
+	check(A:PointAtStep(3), "a step with coordinates is pointed at")
+	check(A.current == 1 and next(A.turnedin) == nil, "without moving the guide or ticking anything")
+	check(mapped[1] and mapped[1].qid == "947" and mapped[1].action == "TURNIN", "the chosen step's data is mapped")
+	check(A.pointedstep == 3, "and remembered for the row's highlight")
+	local cleared = 0
+	local keepClear = A.ClearWaypoint
+	A.ClearWaypoint = function(self) cleared = cleared + 1; self.waypointtarget, self.lastwaypoint = nil, nil end
+	check(not A:PointAtStep(3) and cleared == 1 and A.pointedstep == nil, "clicking the pinned step again removes the waypoint")
+	check(table.getn(mapped) == 1, "without mapping it again")
+	A.ClearWaypoint = keepClear
+	check(not A:PointAtStep(2) and string.find(said[table.getn(said)], "no location", 1, true), "a step with no location says so")
+	check(A.pointedstep == nil, "and holds no pick")
+	A.ParseAndMapCoords, A.GetWaypointProvider, A.Print, A.UpdateNavCallout, A.UpdateOHPanel = unpack(keep)
+	A.waypointtarget, A.lastwaypoint, A.pointedstep = nil, nil, nil
+end
+
+-- A row click jumps the guide without moving the arrow ------------------------------
+
+do
+	local A = AegisPathfinder
+	local mapped = 0
+	local keep = { A.ParseAndMapCoords, A.GetWaypointProvider }
+	A.GetWaypointProvider = function() return {} end
+	A.ParseAndMapCoords = function() mapped = mapped + 1 end
+	A.actions = { "NOTE", "NOTE", "NOTE" }
+	A.quests = { "Dock@1@", "Inn@2@", "Tree@3@" }
+	A.tags = { "|N|Dock (1.0, 2.0)|", "|N|Inn (3.0, 4.0)|", "|N|Tree (5.0, 6.0)|" }
+	A.turnedin, A.current = {}, 1
+	A.arrowheld = true
+	local ok, err = pcall(function() A:UpdateStatusFrame() end)
+	check(ok, "the scan runs: %s", tostring(err))
+	check(mapped == 0, "a held arrow is not re-pointed at the step the click jumped to (mapped %d)", mapped)
+	check(A.arrowheld == nil, "and the hold is used up")
+	A.turnedin["Dock@1@"] = true
+	pcall(function() A:UpdateStatusFrame() end)
+	check(mapped == 1, "the next step the guide reaches maps as usual (mapped %d)", mapped)
+	A.ParseAndMapCoords, A.GetWaypointProvider = unpack(keep)
+	A.turnedin = {}
+end
+
 -- Sharing holds a finished step for the party (PartySync.lua) --------------------------
 
 do
@@ -669,6 +770,24 @@ do
 	AegisPathfinder.tags = { "|QID|64|", "|QID|99|" }
 	check(not AegisPathfinder:RevealGuideQuests() and expanded == 2,
 		"a hidden quest that is not the guide's is left where you put it")
+
+	-- Off: a player who keeps every zone collapsed is not fought. The guide
+	-- says once why it can't follow the objectives, and an accept of a quest
+	-- that is on the list but out of sight still counts as done.
+	AegisPathfinder.tags = { "|QID|64|", "|QID|36|" }
+	AegisPathfinder.db.char.revealcollapsed = false
+	said = {}
+	now = 2000
+	check(not AegisPathfinder:RevealGuideQuests() and expanded == 2, "with the option off, no zone is opened")
+	check(table.getn(said) == 1 and string.find(said[1], "open that zone", 1, true), "the guide says why, once")
+	now = 2020
+	AegisPathfinder:RevealGuideQuests()
+	check(table.getn(said) == 1 and expanded == 2, "still nothing opened, nothing repeated")
+	AegisPathfinder.tags = { "|QID|36|", "|QID|64|" }
+	check(AegisPathfinder:IsOnQuestHidden(1),
+		"a hidden guide quest is seen through C_QuestLog.IsOnQuest")
+	AegisPathfinder.db.char.revealcollapsed = nil
+	AegisPathfinder.revealoffsaid = nil
 
 	GetNumQuestLogEntries, GetQuestLogTitle, C_QuestLog, ExpandQuestHeader, GetTime = nil, nil, nil, nil, nil
 	function AegisPathfinder:Say(msg) self:Print(msg) end

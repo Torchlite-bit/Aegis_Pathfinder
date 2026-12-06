@@ -58,7 +58,42 @@ local providers = {}
 
 -- Preference order for "auto". TomTom leads because it is the only backend here
 -- that can point at a target outside the zone the player is standing in.
-local providerorder = { "tomtom", "pfquest", "cartographer", "metamapbwp", "metamap" }
+local providerorder = { "octocompass", "tomtom", "pfquest", "cartographer", "metamapbwp", "metamap" }
+
+-- OctoCompass -----------------------------------------------------------------
+
+--[[ OctoCompass (an independent waypoint arrow for 1.12 + ClassicAPI) keeps
+	waypoints per owner: Pathfinder's never touch the player's own /way
+	waypoints, and Clear() removes only Pathfinder's. Its arrow points at the
+	highest-priority waypoint (the player's own first), so it owns the arrow:
+	Pathfinder's callout steps aside while it is the provider (ownsArrow). ]]
+local OCTOCOMPASS_OWNER = "Pathfinder"
+
+providers.octocompass = {
+	label = "OctoCompass",
+	ownsArrow = true,
+
+	IsAvailable = function()
+		return OctoCompass and OctoCompass.AddZoneWaypoint and OctoCompass.RemoveOwner and true or nil
+	end,
+
+	Add = function(wp)
+		-- OctoCompass places points in a zone; a continent-map point is declined.
+		if not wp.zoneindex or wp.zoneindex == 0 then return end
+		local uid = OctoCompass:AddZoneWaypoint(wp.continent, wp.zoneindex, wp.x / 100, wp.y / 100, {
+			title = wp.title,
+			owner = OCTOCOMPASS_OWNER,
+			arrivalDistance = 15,
+			clearOnArrival = false,
+			onArrive = wp.onArrival,
+		})
+		return uid and true or nil
+	end,
+
+	Clear = function()
+		OctoCompass:RemoveOwner(OCTOCOMPASS_OWNER)
+	end,
+}
 
 -- TomTom ----------------------------------------------------------------------
 
@@ -294,6 +329,13 @@ function AegisPathfinder:GetWaypointProvider()
 	for _, name in ipairs(providerorder) do
 		if providers[name].IsAvailable() then return providers[name] end
 	end
+end
+
+--- Whether the active provider draws the guide's arrow itself (OctoCompass),
+--- so Pathfinder's own callout should not show a second one.
+function AegisPathfinder:ProviderOwnsArrow()
+	local provider = self:GetWaypointProvider()
+	return provider and provider.ownsArrow and true or false
 end
 
 -- Ordered { name, label } list of the providers that are usable right now.
@@ -846,6 +888,26 @@ function AegisPathfinder:MapNearestNPC(names, desc)
 end
 
 -- Parse coordinates from note text and create waypoints
+--- Sorts spots {x, y} (0-100) so the one nearest the player is last, when
+--- the player is in that zone and ClassicAPI gives their position.
+function AegisPathfinder:OrderNearestLast(spots, zone)
+	if table.getn(spots) < 2 or not C_Map or not C_Map.GetBestMapForUnit or not C_Map.GetPlayerMapPosition then return end
+	local here = GetRealZoneText and GetRealZoneText()
+	if zone and here and zone ~= here then return end
+	local okm, m = pcall(C_Map.GetBestMapForUnit, "player")
+	if not okm or not m then return end
+	local okp, pos = pcall(C_Map.GetPlayerMapPosition, m, "player")
+	if not okp or type(pos) ~= "table" or not pos.x or not pos.y then return end
+	local px, py = pos.x * 100, pos.y * 100
+	local w, h = 1, 1
+	if C_Map.GetMapWorldSize then
+		local okw, ww, hh = pcall(C_Map.GetMapWorldSize, m)
+		if okw and tonumber(ww) and tonumber(hh) and ww > 0 and hh > 0 then w, h = ww, hh end
+	end
+	local function d(s) local dx, dy = (s.x - px) * w, (s.y - py) * h; return dx * dx + dy * dy end
+	table.sort(spots, function(a, b) return d(a) > d(b) end)
+end
+
 function AegisPathfinder:ParseAndMapCoords(qid, action, note, desc, zone, npcs)
 	-- Clear existing waypoints first
 	self:ClearWaypoint()
@@ -865,8 +927,19 @@ function AegisPathfinder:ParseAndMapCoords(qid, action, note, desc, zone, npcs)
 
 	if note and string.find(note, L.COORD_MATCH) then
 		self:Debug("Found coordinates in note")
+		local pairs_ = {}
 		for x, y in string.gfind(note, L.COORD_MATCH) do
-			MapPoint(zone, tonumber(x), tonumber(y), desc, onArrival)
+			x, y = tonumber(x), tonumber(y)
+			-- A typo such as (28.75, 616.36) would put a pin off the map.
+			if x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
+				table.insert(pairs_, { x = x, y = y })
+			end
+		end
+		-- Every spot gets a pin; the arrow takes the last one mapped, so
+		-- the nearest goes last.
+		self:OrderNearestLast(pairs_, zone)
+		for _, p in ipairs(pairs_) do
+			MapPoint(zone, p.x, p.y, desc, onArrival)
 		end
 	elseif npcs and self:MapNearestNPC(npcs, desc) then
 		self:Debug("Mapped the nearest of the step's NPCs")

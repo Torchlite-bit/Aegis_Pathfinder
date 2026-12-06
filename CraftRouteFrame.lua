@@ -364,7 +364,7 @@ function AegisPathfinder:LoadCraftGuide(route)
 		self:LoadGuide(name)
 		self:UpdateStatusFrame()
 	elseif self.OpenGuideTab then
-		self:OpenGuideTab(name)
+		self:OpenGuideTab(name, true)
 	else
 		self:LoadGuide(name)
 	end

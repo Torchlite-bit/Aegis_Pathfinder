@@ -32,7 +32,7 @@ R Undercity |OID|1805| |N|Travel to Undercity (77, 35.6)| |Z|Undercity| |C|Warlo
 T Tome of Cabal (Part 2) |QID|1803| |N|Jorah Annison in Undercity (77, 35.6)| |Z|Undercity| |C|Warlock|
 A Tome of Cabal (Part 3) |QID|1805| |N|Jorah Annison in Undercity (77, 35.6)| |Z|Undercity| |C|Warlock|
 
-C Tome of Cabal (Part 3) |QID|1805| |N|Kill Dragonmaw Bonewarder and Dragonmaw Shadowwarder to collect 3 Rod of Channeling (49.7.4, 46.6)| |Z|Wetlands| |C|Warlock|
+C Tome of Cabal (Part 3) |QID|1805| |N|Kill Dragonmaw Bonewarder and Dragonmaw Shadowwarder to collect 3 Rod of Channeling (49.7, 46.6)| |Z|Wetlands| |C|Warlock|
 
 R Ratchet |QID|1795| |N|Travel to Ratchet (62.6, 35.5)| |Z|The Barrens| |C|Warlock|
 T Tome of Cabal (Part 3) |QID|1805| |N|Strahad Farsan in Ratchet (62.6, 35.5)| |Z|The Barrens| |C|Warlock|

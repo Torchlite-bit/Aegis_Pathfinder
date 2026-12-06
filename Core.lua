@@ -115,6 +115,7 @@ local defaults = {
     questicons = true,        -- mark quest NPCs and mobs on mouseover/target
     showmacros = true,        -- the Macros window, and the AegisTarget/AegisItem macros
     skipfollowups = true,
+    revealcollapsed = true,   -- open collapsed quest-log zones over guide quests (GuideEngine.lua)
     autoquest = true,
     -- The Automation page (QuestTracker.lua, Automation.lua)
     allquests = false,            -- accept and turn in every quest, not only the guide's
@@ -1541,6 +1542,7 @@ end
 
 function AegisPathfinder:QueryServerCompletedQuests(force)
     self:SyncWithPfQuestHistory(force)
+    self:SyncWithServerHistory()
     -- Count locally tracked completed quests
     local localCountByName = 0
     local localCountByQid = 0
@@ -1784,7 +1786,9 @@ function AegisPathfinder:ReturnToPlace(direction)
     self:UpdateOHPanel()
 end
 
-function AegisPathfinder:GoToObjective(stepNum)
+--- keepArrow: jump without moving the arrow (guide row clicks; the row's
+--- pin button is how a step is pointed at).
+function AegisPathfinder:GoToObjective(stepNum, keepArrow)
     stepNum = tonumber(stepNum)
     if not stepNum or stepNum < 1 or stepNum > table.getn(self.actions) then
         self:Print("Invalid step number.")
@@ -1806,7 +1810,11 @@ function AegisPathfinder:GoToObjective(stepNum)
     end
 
     self.current = stepNum
-    self:ForceWaypointUpdate()
+    if keepArrow then
+        self.arrowheld = true
+    else
+        self:ForceWaypointUpdate()
+    end
     self:SetStatusText(self.current)
     self:UpdateOHPanel()
 
@@ -1933,7 +1941,10 @@ end
     its tab and its place in it. Past MAX_GUIDE_TABS the bar has nowhere to
     put another, so it says so rather than silently dropping one.
 ]]
-function AegisPathfinder:OpenGuideTab(guideName)
+--- `manual` marks a guide the player picked (guide list, gear finder, craft
+--- route): UpdateStatusFrame then never auto-returns or auto-advances away
+--- from it while it has nothing open.
+function AegisPathfinder:OpenGuideTab(guideName, manual)
     if not guideName or not self.guides[guideName] then
         self:Print("Invalid guide: " .. tostring(guideName))
         return
@@ -1941,6 +1952,7 @@ function AegisPathfinder:OpenGuideTab(guideName)
 
     local existing = self:FindTab(guideName)
     if existing then
+        if manual then self:EnsureTabs()[existing].manual = true end
         self:SwitchToTab(existing)
         return
     end
@@ -1953,7 +1965,7 @@ function AegisPathfinder:OpenGuideTab(guideName)
     end
 
     self:StashActiveStep()
-    table.insert(tabs, { guide = guideName, step = 1 })
+    table.insert(tabs, { guide = guideName, step = 1, manual = manual and true or nil })
     self.db.char.activetab = table.getn(tabs)
     self:SyncBranchState()
 
@@ -2900,6 +2912,96 @@ function AegisPathfinder.GetQuadrant(frame)
     local hhalf = (x > UIParent:GetWidth() / 2) and "RIGHT" or "LEFT"
     local vhalf = (y > UIParent:GetHeight() / 2) and "TOP" or "BOTTOM"
     return vhalf .. hhalf, vhalf, hhalf
+end
+
+--[[ The server's quest history. Without pfQuest, Pathfinder only knew the
+    turn-ins it saw itself, so quests done before it was installed (or while
+    it was off) were offered again. ClassicAPI's GetQuestsCompleted holds the
+    server's list once it has been asked for (QueryQuestsCompleted, answered
+    by QUEST_QUERY_COMPLETE), and the server's ".queststatus" reply arrives as
+    TWQUEST addon messages; Questie sends that query, we only listen. ]]
+
+--- Adds the quest ids in list (id = true, or an array of ids) to the
+--- completed set. Returns how many were new.
+function AegisPathfinder:ImportCompletedQuestIDs(list)
+    if type(list) ~= "table" or not self.db or not self.db.char then return 0 end
+    local byid = self.db.char.completedquestsbyid
+    if not byid then byid = {}; self.db.char.completedquestsbyid = byid end
+    local added = 0
+    for k, v in pairs(list) do
+        local qid = (v == true) and tonumber(k) or tonumber(v)
+        if qid and qid > 0 and not byid[qid] then
+            byid[qid] = true
+            added = added + 1
+        end
+    end
+    return added
+end
+
+local function ServerCompletedList()
+    if type(GetQuestsCompleted) == "function" then
+        local ok, t = pcall(GetQuestsCompleted)
+        if ok and type(t) == "table" then return t end
+    end
+    if C_QuestLog and type(C_QuestLog.GetQuestsCompleted) == "function" then
+        local ok, t = pcall(C_QuestLog.GetQuestsCompleted)
+        if ok and type(t) == "table" then return t end
+    end
+end
+
+--- Reads the server's list now; returns how many quests were new.
+function AegisPathfinder:SyncWithServerHistory()
+    local added = self:ImportCompletedQuestIDs(ServerCompletedList())
+    if added > 0 then
+        self:Debug(string.format("Imported %d completed quests from the server.", added))
+    end
+    return added
+end
+
+--- New history after the guide is placed: place it again, once the burst of
+--- replies has settled.
+function AegisPathfinder:OnServerHistoryAdded()
+    if self.historypending then return end
+    self.historypending = true
+    local function apply()
+        self.historypending = nil
+        if not self.actions or not self.quests then return end
+        local old = self.current or 1
+        self:SmartSkipToStep()
+        if (self.current or 1) > old then
+            self:Print(string.format("Quests you finished earlier were found: skipped to step %d.", self.current))
+            self:ForceWaypointUpdate()
+        end
+        self:UpdateStatusFrame()
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(1.5, apply) else apply() end
+end
+
+do
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("QUEST_QUERY_COMPLETE")
+    f:RegisterEvent("CHAT_MSG_ADDON")
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:SetScript("OnEvent", function()
+        local A = AegisPathfinder
+        if event == "PLAYER_ENTERING_WORLD" then
+            f:UnregisterEvent("PLAYER_ENTERING_WORLD")
+            -- Ask ClassicAPI to fetch the list; it answers with QUEST_QUERY_COMPLETE.
+            if type(QueryQuestsCompleted) == "function" then pcall(QueryQuestsCompleted) end
+            return
+        end
+        if not A.enableDone then return end
+        local added = 0
+        if event == "QUEST_QUERY_COMPLETE" then
+            added = A:SyncWithServerHistory()
+        elseif event == "CHAT_MSG_ADDON" and arg1 == "TWQUEST" and type(arg2) == "string" then
+            local ids = {}
+            for word in string.gfind(arg2, "%d+") do table.insert(ids, word) end
+            added = A:ImportCompletedQuestIDs(ids)
+        end
+        if added > 0 then A:OnServerHistoryAdded() end
+    end)
+    AegisPathfinder.serverhistoryframe = f
 end
 
 function AegisPathfinder:SyncWithPfQuestHistory(force)

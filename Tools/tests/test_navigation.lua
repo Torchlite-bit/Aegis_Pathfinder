@@ -211,6 +211,39 @@ bearing, yards, why = AegisPathfinder:GetWaypointBearing()
 check(bearing == nil and string.find(why or "", "another zone", 1, true),
 	"and in another zone it hides, saying why, got '%s'", tostring(why))
 
+-- OctoCompass ----------------------------------------------------------------------
+
+--[[ OctoCompass keeps waypoints per owner and draws the arrow itself: the
+	guide's steps go to it as owner "Pathfinder", Clear() removes only those,
+	a continent-map point is declined, "auto" prefers it, and Pathfinder's own
+	callout steps aside so only one arrow shows. ]]
+do
+	local added, removedOwner = {}, nil
+	OctoCompass = {
+		AddZoneWaypoint = function(self, c, z, x, y, opts)
+			table.insert(added, { c = c, z = z, x = x, y = y, opts = opts })
+			return table.getn(added)
+		end,
+		RemoveOwner = function(self, owner) removedOwner = owner end,
+	}
+	local keepChoice = db.waypointprovider
+	db.waypointprovider = "auto"
+	check(AegisPathfinder:GetWaypointProviderLabel() == "Auto (OctoCompass)",
+		"auto prefers OctoCompass, got %s", AegisPathfinder:GetWaypointProviderLabel())
+	check(AegisPathfinder:ProviderOwnsArrow(), "OctoCompass owns the arrow")
+	AegisPathfinder:ParseAndMapCoords(nil, "RUN", "Head for Goldshire (42.1, 65.3)", "Goldshire", "Elwynn Forest")
+	local wp = added[table.getn(added)]
+	check(wp and math.abs(wp.x - 0.421) < 1e-6 and math.abs(wp.y - 0.653) < 1e-6,
+		"the step's point goes to OctoCompass in 0-1 space")
+	check(wp and wp.opts.owner == "Pathfinder" and wp.opts.title ~= nil, "as Pathfinder's, titled")
+	check(wp and type(wp.opts.onArrive) == "function", "with the travel step's arrival callback")
+	AegisPathfinder:ClearWaypoint()
+	check(removedOwner == "Pathfinder", "Clear removes only Pathfinder's waypoints")
+	OctoCompass = nil
+	db.waypointprovider = keepChoice
+	check(not AegisPathfinder:ProviderOwnsArrow(), "without OctoCompass the next provider is used")
+end
+
 -- The waypoint addon's arrow ------------------------------------------------------------
 
 --[[ crazy = false keeps TomTom's arrow off our waypoint when it is added, but
@@ -420,6 +453,34 @@ do
 	TomTom.waypoints, TomTom.waypointprofile = lists, profile
 	local wp2 = travel()
 	check(wp2 ~= nil, "and once it has started, it takes them again")
+end
+
+-- Several spots in one note: the arrow takes the nearest ---------------------------
+
+do
+	db.waypointprovider = "tomtom"
+	local keepZone, keepMap = GetRealZoneText, C_Map
+	GetRealZoneText = function() return "Elwynn Forest" end
+	C_Map = {
+		GetBestMapForUnit = function() return 12 end,
+		GetPlayerMapPosition = function() return { x = 0.40, y = 0.40 } end,
+	}
+	TomTom.waypoints = {}
+	AegisPathfinder:ParseAndMapCoords(nil, "COMPLETE", "Kill boars (80.0, 80.0) (41.0, 42.0) (10.0, 90.0)",
+		"Boars", "Elwynn Forest")
+	local n = table.getn(TomTom.waypoints)
+	check(n == 3, "every spot still gets a pin, got %d", n)
+	local last = TomTom.waypoints[n]
+	check(last and math.abs(last.x - 0.41) < 1e-6, "the nearest spot is mapped last, so the arrow takes it (x %s)", tostring(last and last.x))
+	GetRealZoneText = function() return "Dun Morogh" end
+	TomTom.waypoints = {}
+	AegisPathfinder:ParseAndMapCoords(nil, "COMPLETE", "Kill boars (80.0, 80.0) (41.0, 42.0)", "Boars", "Elwynn Forest")
+	check(math.abs(TomTom.waypoints[2].x - 0.41) < 1e-6, "in another zone the guide's order is kept")
+	TomTom.waypoints = {}
+	AegisPathfinder:ParseAndMapCoords(nil, "RUN", "Durnan (28.75, 616.36) (49.7.4, 46.6)", "Durnan", "Elwynn Forest")
+	check(table.getn(TomTom.waypoints) == 0, "spots off the map or unreadable are not mapped")
+	GetRealZoneText, C_Map = keepZone, keepMap
+	AegisPathfinder:ClearWaypoint()
 end
 
 -- Report ---------------------------------------------------------------------

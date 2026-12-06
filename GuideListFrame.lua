@@ -88,7 +88,7 @@ local function PickGuide(name)
 		Theme:HideTip()
 		return Refresh()
 	end
-	self:OpenGuideTab(name)
+	self:OpenGuideTab(name, true)
 	Refresh()
 end
 
