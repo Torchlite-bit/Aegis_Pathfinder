@@ -61,6 +61,7 @@ lua5.1 Tools/tests/test_stacking.lua
 lua5.1 Tools/tests/test_scrolling.lua
 lua5.1 Tools/tests/test_minimap.lua
 lua5.1 Tools/tests/test_navigation.lua
+lua5.1 Tools/tests/test_serverhistory.lua
 lua5.1 Tools/tests/test_professionsteps.lua
 
 echo

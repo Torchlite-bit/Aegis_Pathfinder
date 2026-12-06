@@ -455,6 +455,34 @@ do
 	check(wp2 ~= nil, "and once it has started, it takes them again")
 end
 
+-- Several spots in one note: the arrow takes the nearest ---------------------------
+
+do
+	db.waypointprovider = "tomtom"
+	local keepZone, keepMap = GetRealZoneText, C_Map
+	GetRealZoneText = function() return "Elwynn Forest" end
+	C_Map = {
+		GetBestMapForUnit = function() return 12 end,
+		GetPlayerMapPosition = function() return { x = 0.40, y = 0.40 } end,
+	}
+	TomTom.waypoints = {}
+	AegisPathfinder:ParseAndMapCoords(nil, "COMPLETE", "Kill boars (80.0, 80.0) (41.0, 42.0) (10.0, 90.0)",
+		"Boars", "Elwynn Forest")
+	local n = table.getn(TomTom.waypoints)
+	check(n == 3, "every spot still gets a pin, got %d", n)
+	local last = TomTom.waypoints[n]
+	check(last and math.abs(last.x - 0.41) < 1e-6, "the nearest spot is mapped last, so the arrow takes it (x %s)", tostring(last and last.x))
+	GetRealZoneText = function() return "Dun Morogh" end
+	TomTom.waypoints = {}
+	AegisPathfinder:ParseAndMapCoords(nil, "COMPLETE", "Kill boars (80.0, 80.0) (41.0, 42.0)", "Boars", "Elwynn Forest")
+	check(math.abs(TomTom.waypoints[2].x - 0.41) < 1e-6, "in another zone the guide's order is kept")
+	TomTom.waypoints = {}
+	AegisPathfinder:ParseAndMapCoords(nil, "RUN", "Durnan (28.75, 616.36) (49.7.4, 46.6)", "Durnan", "Elwynn Forest")
+	check(table.getn(TomTom.waypoints) == 0, "spots off the map or unreadable are not mapped")
+	GetRealZoneText, C_Map = keepZone, keepMap
+	AegisPathfinder:ClearWaypoint()
+end
+
 -- Report ---------------------------------------------------------------------
 
 for _, e in ipairs(stub.report()) do table.insert(failures, "API misuse: " .. e) end
